@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.bot
-    image: tg-ms20260601-forwarder:1.4.1
+    image: tg-ms20260601-forwarder:1.5.0
     container_name: tg-ms20260601-forwarder
     restart: unless-stopped
     init: true
@@ -11,7 +11,7 @@ services:
       - .env
       - .env.bot
     environment:
-      SOURCE_CHANNEL: "Ms20260601"
+      SOURCE_CHANNEL: "madowpush"
       TARGET_CHANNEL: "@xiaotiancaixu"
       POLL_SECONDS: "30"
       CONFIG_PATH: "/app/config.yaml"

@@ -1,7 +1,7 @@
 database_path: data/forwarder.sqlite3
 telegram:
   source_channels:
-    - "@Ms20260601"
+    - "@madowpush"
   target_channel: "@xiaotiancaixu"
   session_path: data/session/tg-forwarder
 filters:

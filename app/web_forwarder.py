@@ -54,14 +54,15 @@ TITLE_RE = re.compile(
     rf"^\s*(?:[^\w\u4e00-\u9fff@#]+\s*)*({LABELS})\s*[:：\-\s]+(.+)$",
     re.IGNORECASE,
 )
-YEAR_RE = re.compile(r"(?:年份|上映|首播|发行)\s*[:：]\s*(19\d{2}|20\d{2})")
+YEAR_RE = re.compile(r"(?:年份|上映|首播|发行)[\s\u3000:：=]+(19\d{2}|20\d{2})")
 TMDB_RE = re.compile(
-    r"(?:TMDB\s*(?:ID)?|tmdbid\s*=|(?<![A-Za-z])ID)\s*[:：=]\s*(\d+)",
+    r"(?:TMDB\s*ID|TMDB|tmdbid\s*=|(?<![A-Za-z])ID)[\s\u3000:：=]+(\d+)",
     re.IGNORECASE,
 )
-TYPE_RE = re.compile(r"(?:影视类型|类型)\s*[:：]\s*([^\n]+)")
-CATEGORY_RE = re.compile(r"分类\s*[:：]\s*([^\s｜|]+)")
-EPISODE_RE = re.compile(r"季集\s*[:：]\s*([^\n]+)")
+TYPE_RE = re.compile(r"(?:影视类型|类型)[\s\u3000:：]+([^\n]+)")
+CATEGORY_RE = re.compile(r"分类[\s\u3000:：]+([^\n]+)")
+EPISODE_RE = re.compile(r"季集[\s\u3000:：]+([^\n]+)")
+TITLE_LINE_RE = re.compile(r"^\s*[\U0001F3AC\U0001F4FA\U0001F3DE\U0001F3A5\U0001F3A6\U0001F4FD\uFE0F]+\s*(.+?)\s*[·・]\s*(19\d{2}|20\d{2})\s*$")
 
 PROMO_MARKERS = (
     "hdhive", "开通vip", "永久vip", "免费开户", "群主自用机场", "守候网络",
@@ -93,6 +94,15 @@ CATEGORY_MAP = {
     "西剧": "欧美剧", "意剧": "欧美剧", "俄剧": "欧美剧", "澳剧": "欧美剧",
     "加剧": "欧美剧", "英美剧": "欧美剧", "欧美剧": "欧美剧", "海外剧": "欧美剧",
     "印度剧": "日韩剧", "印度电影": "日韩电影", "短剧": "短剧",
+    # MADREEL / madowpush 命名
+    "华语剧集": "国产剧", "国语剧集": "国产剧", "华语电视剧": "国产剧",
+    "华语动漫": "国漫", "国语动漫": "国漫", "国产动漫": "国漫",
+    "华语电影": "华语电影", "国语电影": "华语电影",
+    "华语综艺": "综艺", "国语综艺": "综艺",
+    "韩国综艺": "综艺", "韩国剧集": "日韩剧", "韩国电影": "日韩电影",
+    "日本综艺": "综艺", "日本剧集": "日韩剧", "日本电影": "日韩电影",
+    "日本动漫": "日番", "日韩动漫": "日番",
+    "欧美剧集": "欧美剧", "欧美动漫": "未分类",
     "欧美电影": "欧美电影",
     "日剧": "日韩剧", "韩剧": "日韩剧", "泰剧": "日韩剧", "日韩剧": "日韩剧",
     "日韩电影": "日韩电影",
@@ -212,7 +222,10 @@ def format_html_fragment(fragment: str) -> str:
 
     def tag_repl(match: re.Match) -> str:
         tag = match.group(1).lower()
-        return match.group(0) if tag in ALLOWED_TAGS else ""
+        if tag not in ALLOWED_TAGS:
+            return ""
+        # 去掉属性（如 blockquote expandable），Bot API 不认
+        return f"</{tag}>" if match.group(0).startswith("</") else f"<{tag}>"
 
     fragment = TAG_RE.sub(tag_repl, fragment)
     fragment = re.sub(
@@ -224,11 +237,19 @@ def format_html_fragment(fragment: str) -> str:
 
 def parse_meta(text: str) -> Meta:
     title = ""
+    title_year: int | None = None
     for line in text.splitlines():
-        match = TITLE_RE.match(line.strip())
-        if match:
-            title = match.group(2).strip()
+        styled = TITLE_LINE_RE.match(line.strip())
+        if styled:
+            title = styled.group(1).strip()
+            title_year = int(styled.group(2))
             break
+    if not title:
+        for line in text.splitlines():
+            match = TITLE_RE.match(line.strip())
+            if match:
+                title = match.group(2).strip()
+                break
     if not title:
         for line in text.splitlines():
             line = line.strip()
@@ -236,9 +257,11 @@ def parse_meta(text: str) -> Meta:
                 title = line
                 break
 
-    year = None
+    year = title_year
     year_match = YEAR_RE.search(text)
-    if year_match:
+    if year:
+        pass
+    elif year_match:
         year = int(year_match.group(1))
     else:
         plain_title = re.sub(r"[*`~]+", "", title)
@@ -263,6 +286,27 @@ def parse_meta(text: str) -> Meta:
     title = re.sub(r"[*`~]+", "", title)
     title = re.sub(r"\s+", " ", title).strip(" -")
     return Meta(title, year, tmdb_id, media_type, category, episode)
+
+
+def extract_photo_url(block: str) -> str | None:
+    """Poster only. Emoji icons are 24px telegram.org pngs, skip them."""
+    wrap = re.search(
+        r'class="[^"]*tgme_widget_message_photo_wrap[^"]*"[^>]*'
+        r"background-image:url\('([^']+)'\)",
+        block,
+    )
+    candidates = [wrap.group(1)] if wrap else re.findall(
+        r"background-image:url\('([^']+)'\)", block
+    )
+    for raw in candidates:
+        url = html.unescape(raw)
+        if url.startswith("//"):
+            url = "https:" + url
+        if "telegram.org/img/emoji" in url:
+            continue
+        if url.startswith("http"):
+            return url
+    return None
 
 
 def parse_buttons(block: str) -> list[tuple[str, str]]:
@@ -304,8 +348,7 @@ def parse_posts(page: str, source: str) -> list[Post]:
         html_text = format_html_fragment(raw_html)
         time_match = re.search(r'<time[^>]*datetime="([^"]+)"', block)
         published = time_match.group(1) if time_match else ""
-        photo_match = re.search(r"background-image:url\('([^']+)'\)", block)
-        photo_url = html.unescape(photo_match.group(1)) if photo_match else None
+        photo_url = extract_photo_url(block)
         if not text and not photo_url:
             continue
         posts[mid] = Post(
@@ -355,6 +398,12 @@ def clean_body(text_html: str) -> str:
             continue
         if any(marker in plain.casefold() for marker in PROMO_MARKERS):
             continue
+        if re.match(r"^\d+[.、]\s", plain):
+            continue
+        if re.match(r"^📂", plain) or "文件列表" in plain:
+            continue
+        if "请点击" in plain and "查看" in plain:
+            continue
         out.append(raw)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out).strip())
 
@@ -385,6 +434,9 @@ def visible_len(value: str) -> int:
 def split_caption(text: str, limit: int) -> tuple[str, str]:
     if visible_len(text) <= limit:
         return text, ""
+    cut = text.rfind("\n\n", 0, limit)
+    if cut > 200:
+        return text[:cut].rstrip(), text[cut:].lstrip()
     parts = text.split("\n\n", 1)
     if len(parts) == 2 and visible_len(parts[0]) <= limit:
         return parts[0], parts[1]
