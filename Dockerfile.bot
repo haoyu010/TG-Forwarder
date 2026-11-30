@@ -17,6 +17,8 @@ COPY requirements-bot.txt ./
 RUN pip install --no-cache-dir -r requirements-bot.txt
 
 COPY app ./app
+COPY VERSION ./VERSION
+COPY config.bot.example.yaml ./config.bot.example.yaml
 COPY --from=web-build /src/web/dist ./web/dist
 
 RUN mkdir -p /data

@@ -45,6 +45,8 @@ type SettingsPayload = {
     blacklist_region_categories: string[];
     blacklist_genres: string[];
     blacklist_genre_ids: number[];
+    allowed_region_categories?: string[];
+    blocked_keywords?: string[];
   };
 };
 
@@ -59,7 +61,13 @@ const fallbackStatus: Status = {
 
 const fallbackSettings: SettingsPayload = {
   telegram: { source_channels: [], target_channel: "" },
-  filters: { blacklist_region_categories: [], blacklist_genres: [], blacklist_genre_ids: [] }
+  filters: {
+    blacklist_region_categories: [],
+    blacklist_genres: [],
+    blacklist_genre_ids: [],
+    allowed_region_categories: [],
+    blocked_keywords: []
+  }
 };
 
 const decisionLabels: Record<string, string> = {
@@ -101,6 +109,8 @@ export default function App() {
   const [blacklistRegionCategoriesText, setBlacklistRegionCategoriesText] = useState("");
   const [blacklistGenresText, setBlacklistGenresText] = useState("");
   const [blacklistGenreIdsText, setBlacklistGenreIdsText] = useState("");
+  const [allowedRegionCategoriesText, setAllowedRegionCategoriesText] = useState("");
+  const [blockedKeywordsText, setBlockedKeywordsText] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
@@ -147,6 +157,8 @@ export default function App() {
     setBlacklistRegionCategoriesText(nextSettings.filters.blacklist_region_categories.join("\n"));
     setBlacklistGenresText(nextSettings.filters.blacklist_genres.join("\n"));
     setBlacklistGenreIdsText(nextSettings.filters.blacklist_genre_ids.join("\n"));
+    setAllowedRegionCategoriesText((nextSettings.filters.allowed_region_categories ?? []).join("\n"));
+    setBlockedKeywordsText((nextSettings.filters.blocked_keywords ?? []).join("\n"));
   }
 
   function markFormDirty() {
@@ -166,7 +178,9 @@ export default function App() {
         filters: {
           blacklist_region_categories: lines(blacklistRegionCategoriesText),
           blacklist_genres: lines(blacklistGenresText),
-          blacklist_genre_ids: lines(blacklistGenreIdsText).map((item) => Number(item)).filter((item) => Number.isFinite(item))
+          blacklist_genre_ids: lines(blacklistGenreIdsText).map((item) => Number(item)).filter((item) => Number.isFinite(item)),
+          allowed_region_categories: lines(allowedRegionCategoriesText),
+          blocked_keywords: lines(blockedKeywordsText)
         }
       };
       const response = await fetch("/api/settings", {
@@ -401,6 +415,32 @@ export default function App() {
 
         {activeView === "filters" && (
           <>
+          <Panel title="白名单（只放行这些分类，留空表示不启用白名单）" icon={<ListFilter />}>
+            <label className="control">
+              <span>每行一个分类；启用后，白名单以外的分类全部不转发</span>
+              <textarea
+                value={allowedRegionCategoriesText}
+                onChange={(event) => {
+                  markFormDirty();
+                  setAllowedRegionCategoriesText(event.target.value);
+                }}
+                rows={4}
+                placeholder="国产剧&#10;国漫"
+              />
+            </label>
+            <label className="control">
+              <span>关键词黑名单（标题/分类/正文命中即不转发）</span>
+              <textarea
+                value={blockedKeywordsText}
+                onChange={(event) => {
+                  markFormDirty();
+                  setBlockedKeywordsText(event.target.value);
+                }}
+                rows={3}
+                placeholder="短剧"
+              />
+            </label>
+          </Panel>
           <Panel title="TMDB 黑名单" icon={<ListFilter />}>
             <label className="control">
               <span>分类黑名单，一行一个</span>

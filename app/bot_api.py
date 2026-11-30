@@ -44,6 +44,8 @@ class FilterSettings(BaseModel):
     blacklist_region_categories: list[str] = Field(default_factory=list)
     blacklist_genres: list[str] = Field(default_factory=list)
     blacklist_genre_ids: list[int] = Field(default_factory=list)
+    allowed_region_categories: list[str] | None = None
+    blocked_keywords: list[str] | None = None
 
 
 class SettingsPayload(BaseModel):
@@ -69,6 +71,10 @@ def read_config() -> tuple[dict[str, Any], dict[str, Any]]:
             ],
             "blacklist_genres": [str(x) for x in filters.get("blacklist_genres", [])],
             "blacklist_genre_ids": [int(x) for x in filters.get("blacklist_genre_ids", [])],
+            "allowed_region_categories": [
+                str(x) for x in filters.get("allowed_region_categories", [])
+            ],
+            "blocked_keywords": [str(x) for x in filters.get("blocked_keywords", [])],
         },
     }
     return settings, raw
@@ -91,6 +97,15 @@ def write_config(payload: SettingsPayload) -> dict[str, Any]:
     raw["filters"]["blacklist_genre_ids"] = [
         int(x) for x in payload.filters.blacklist_genre_ids
     ]
+    # None = 前端没提交该字段，保留原值不动，避免网页保存把白名单冲掉
+    if payload.filters.allowed_region_categories is not None:
+        raw["filters"]["allowed_region_categories"] = [
+            x.strip() for x in payload.filters.allowed_region_categories if x.strip()
+        ]
+    if payload.filters.blocked_keywords is not None:
+        raw["filters"]["blocked_keywords"] = [
+            x.strip() for x in payload.filters.blocked_keywords if x.strip()
+        ]
     CONFIG_PATH.write_text(
         yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), "utf-8"
     )
